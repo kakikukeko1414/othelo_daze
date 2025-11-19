@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>矢印キーで遊ぶオセロ</title>
+  <style>
+    body {
+      background: #222;
+      color: #eee;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      margin-bottom: 8px;
+      font-size: 20px;
+    }
+    #info {
+      margin-bottom: 10px;
+      font-size: 14px;
+      text-align: center;
+      line-height: 1.4;
+    }
+    #board {
+      border-collapse: collapse;
+      box-shadow: 0 0 16px rgba(0,0,0,0.5);
+    }
+    #board td {
+      width: 48px;
+      height: 48px;
+      background: #0b6623; /* オセロっぽい緑 */
+      border: 1px solid #063d16;
+      position: relative;
+    }
+    #board td.selected {
+      outline: 3px solid #ffeb3b;
+      outline-offset: -3px;
+    }
+    #board td.valid-move::after {
+      content: "";
+      position: absolute;
+      inset: 15px;
+      border-radius: 50%;
+      border: 2px dashed rgba(255,255,255,0.6);
+    }
+    .stone {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      margin: 4px auto;
+      box-shadow: 0 0 6px rgba(0,0,0,0.6);
+    }
+    .black {
+      background: radial-gradient(circle at 30% 30%, #777, #111);
+    }
+    .white {
+      background: radial-gradient(circle at 30% 30%, #fff, #ccc);
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 14px;
+      text-align: center;
+      white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <h1>矢印キーで遊ぶオセロ</h1>
+  <div id="info">
+    ↑↓←→：マス移動　／　Enter or Space：石を置く<br>
+    黒→白→黒… の順で交互にプレイ
+  </div>
+  <table id="board"></table>
+  <div id="status"></div>
+
+  <script>
+    const SIZE = 8;
+    const EMPTY = 0;
+    const BLACK = 1;
+    const WHITE = 2;
+
+    let board = [];
+    let currentPlayer = BLACK;
+    let selectedRow = 3;
+    let selectedCol = 3;
+
+    const dirs = [
+      [-1, -1], [-1, 0], [-1, 1],
+      [ 0, -1],          [ 0, 1],
+      [ 1, -1], [ 1, 0], [ 1, 1]
+    ];
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+
+    // ---------------- 初期化 ----------------
+    function initBoard() {
+      board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
+
+      // 初期配置
+      board[3][3] = WHITE;
+      board[3][4] = BLACK;
+      board[4][3] = BLACK;
+      board[4][4] = WHITE;
+    }
+
+    function createBoardDOM() {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < SIZE; r++) {
+        const tr = document.createElement('tr');
+        for (let c = 0; c < SIZE; c++) {
+          const td = document.createElement('td');
+          td.dataset.row = r;
+          td.dataset.col = c;
+          tr.appendChild(td);
+        }
+        boardEl.appendChild(tr);
+      }
+    }
+
+    // ---------------- ロジック ----------------
+    function inBounds(r, c) {
+      return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+    }
+
+    function getOpponent(player) {
+      return player === BLACK ? WHITE : BLACK;
+    }
+
+    function getFlipsForMove(r, c, player) {
+      if (!inBounds(r, c) || board[r][c] !== EMPTY) return [];
+      const opponent = getOpponent(player);
+      let flips = [];
+
+      for (const [dr, dc] of dirs) {
+        let rr = r + dr;
+        let cc = c + dc;
+        let line = [];
+
+        while (inBounds(rr, cc) && board[rr][cc] === opponent) {
+          line.push([rr, cc]);
+          rr += dr;
+          cc += dc;
+        }
+
+        if (line.length > 0 && inBounds(rr, cc) && board[rr][cc] === player) {
+          flips = flips.concat(line);
+        }
+      }
+      return flips;
+    }
+
+    function hasAnyValidMove(player) {
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (getFlipsForMove(r, c, player).length > 0) return true;
+        }
+      }
+      return false;
+    }
+
+    function applyMove(r, c, player) {
+      const flips = getFlipsForMove(r, c, player);
+      if (flips.length === 0) return false;
+
+      board[r][c] = player;
+      for (const [fr, fc] of flips) {
+        board[fr][fc] = player;
+      }
+      return true;
+    }
+
+    function countStones() {
+      let black = 0, white = 0;
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (board[r][c] === BLACK) black++;
+          if (board[r][c] === WHITE) white++;
+        }
+      }
+      return { black, white };
+    }
+
+    // ---------------- 描画 ----------------
+    function render() {
+      // セル
+      const tds = boardEl.getElementsByTagName('td');
+      for (const td of tds) {
+        const r = Number(td.dataset.row);
+        const c = Number(td.dataset.col);
+        td.className = "";
+        td.innerHTML = "";
+
+        const stone = board[r][c];
+        if (stone !== EMPTY) {
+          const div = document.createElement('div');
+          div.className = 'stone ' + (stone === BLACK ? 'black' : 'white');
+          td.appendChild(div);
+        }
+
+        // 選択マス
+        if (r === selectedRow && c === selectedCol) {
+          td.classList.add('selected');
+        }
+
+        // 現在プレイヤーの合法手をうっすら表示
+        const flips = getFlipsForMove(r, c, currentPlayer);
+        if (flips.length > 0) {
+          td.classList.add('valid-move');
+        }
+      }
+
+      // ステータス
+      const { black, white } = countStones();
+      let text = `手番: ${currentPlayer === BLACK ? '黒 (●)' : '白 (○)'}\n`;
+      text += `黒: ${black} / 白: ${white}`;
+
+      if (!hasAnyValidMove(BLACK) && !hasAnyValidMove(WHITE)) {
+        text += `\n\nゲーム終了`;
+        if (black > white) text += ` - 黒の勝ち`;
+        else if (white > black) text += ` - 白の勝ち`;
+        else text += ` - 引き分け`;
+      } else if (!hasAnyValidMove(currentPlayer)) {
+        text += `\n${currentPlayer === BLACK ? '黒' : '白'}は置ける場所がありません（パス）`;
+      }
+
+      statusEl.textContent = text;
+    }
+
+    // ---------------- 入力処理 ----------------
+    function moveSelection(dr, dc) {
+      selectedRow = (selectedRow + dr + SIZE) % SIZE;
+      selectedCol = (selectedCol + dc + SIZE) % SIZE;
+      render();
+    }
+
+    function tryPlace() {
+      if (!hasAnyValidMove(currentPlayer)) {
+        // パス
+        currentPlayer = getOpponent(currentPlayer);
+        // 両者とも打てないなら終了だが、判定は render 側のメッセージで
+        render();
+        return;
+      }
+
+      const success = applyMove(selectedRow, selectedCol, currentPlayer);
+      if (!success) return; // 置けないマス
+
+      // ターン交代
+      currentPlayer = getOpponent(currentPlayer);
+
+      // 相手も打てないならそのまま（次のターンでパスメッセージが出る）
+      render();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      // 矢印でスクロールしないように
+      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      switch (e.key) {
+        case 'ArrowUp':
+          moveSelection(-1, 0);
+          break;
+        case 'ArrowDown':
+          moveSelection(1, 0);
+          break;
+        case 'ArrowLeft':
+          moveSelection(0, -1);
+          break;
+        case 'ArrowRight':
+          moveSelection(0, 1);
+          break;
+        case ' ':
+        case 'Enter':
+          tryPlace();
+          break;
+      }
+    });
+
+    // ---------------- 起動 ----------------
+    initBoard();
+    createBoardDOM();
+    render();
+  </script>
+</body>
+</html>
